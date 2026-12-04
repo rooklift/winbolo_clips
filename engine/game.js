@@ -405,8 +405,11 @@ function state_from_snapshot(s, previous, grid = null) {
 		pl.tank = { mx: t.mx, my: t.my, px: t.px, py: t.py, dir: t.frame & 15, on_boat: t.on_boat,
 			in_world: t.mx !== 0 || t.my !== 0, last_seen: s.tick };
 		/* the man is only drawn while restated, so he starts hidden and
-		 * the next LgmLocation shows him */
-		pl.lgm = { mx: p.lgm.mx, my: p.lgm.my, px: p.lgm.px, py: p.lgm.py, frame: p.lgm.frame, out: false, last_seen: -1 };
+		 * the next LgmLocation shows him. When he was last restated is the
+		 * events' to say, not the snapshot's, and is kept: a man who dies
+		 * in the tick a snapshot opens was last logged the tick before it */
+		pl.lgm = { mx: p.lgm.mx, my: p.lgm.my, px: p.lgm.px, py: p.lgm.py, frame: p.lgm.frame, out: false,
+			last_seen: prev && prev.lgm ? prev.lgm.last_seen : -1 };
 	}
 	return st;
 }
