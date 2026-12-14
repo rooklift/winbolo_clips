@@ -353,7 +353,7 @@ const RESTATEMENT_TICKS = 1;
 
 function fresh_player(slot) {
 	return {
-		slot, in_use: false, name: null, location: "", allies: [], quit: false,
+		slot, in_use: false, name: null, location: "", bot: false, allies: [], quit: false,
 		tank: { mx: 0, my: 0, px: 0, py: 0, dir: 0, on_boat: false, in_world: false, last_seen: -1 },
 		lgm: { mx: 0, my: 0, px: 0, py: 0, frame: 0, out: false, last_seen: -1 },
 	};
@@ -391,6 +391,9 @@ function state_from_snapshot(s, previous, grid = null) {
 		let p = s.players[i];
 		let pl = st.players[i];
 		let prev = previous ? previous.players[i] : null;
+		/* only PlayerJoined says a player is a bot, so a snapshot never
+		 * changes it */
+		pl.bot = !!(prev && prev.bot);
 		/* a seat held before its tank is built (WinBolo 2.1) is in use
 		 * with nothing else to say: no tank yet, so no player to show */
 		if (!p || !p.in_use || !p.tank) {
@@ -414,10 +417,11 @@ function state_from_snapshot(s, previous, grid = null) {
 	return st;
 }
 
-/* The parts of each player slot that outlive the player: what the sidebar
- * shows for a slot after its player has left. */
+/* The parts of each player slot that a snapshot alone cannot give: what
+ * the sidebar shows for a slot after its player has left, and whether the
+ * player is a bot. */
 function player_labels(s) {
-	return s.players.map(p => ({ name: p.name, location: p.location, quit: p.quit }));
+	return s.players.map(p => ({ name: p.name, location: p.location, bot: p.bot, quit: p.quit }));
 }
 
 function clone_state(s) {
@@ -499,7 +503,8 @@ function apply_event(s, e, effects, chat, sounds) {
 			pl.in_use = true;
 			pl.name = e.player_name;
 			pl.location = e.country || "";
-			push_chat("join", { text: e.player_name, country: e.country });
+			pl.bot = e.bot === true;
+			push_chat("join", { text: e.player_name, country: e.country, bot: pl.bot });
 			break;
 		case EV.PlayerQuit:
 			if (!pl) break;
@@ -704,17 +709,21 @@ function apply_event(s, e, effects, chat, sounds) {
 			/* spectators have no slot; the server has never written one of these */
 			if (chat) chat.push({ tick: e.tick, kind: "say", name: `spectator ${e.spectator}`, spectator: true, text: e.text });
 			break;
-		case EV.LostMan:
+		case EV.LostMan: {
 			if (!pl) break;
 			/* the man's last position is logged the tick before he dies (the
-			 * death is logged early in the tick, positions at its end) */
-			if (e.tick - pl.lgm.last_seen <= 2) {
-				if (effects) effects.push({ tick: e.tick, type: "lgm_death", x: world_x(pl.lgm), y: world_y(pl.lgm), player: e.player });
-				if (sounds) WinBoloSound.push_sound(sounds, { tick: e.tick, kind: "man_dying", player: null, x: world_x(pl.lgm), y: world_y(pl.lgm) });
+			 * death is logged early in the tick, positions at its end). A man
+			 * killed in the tick he steps out is never logged at all: he died
+			 * at his tank, which is where he sets out from */
+			let where = e.tick - pl.lgm.last_seen <= 2 ? pl.lgm : pl.tank.in_world ? pl.tank : null;
+			if (where) {
+				if (effects) effects.push({ tick: e.tick, type: "lgm_death", x: world_x(where), y: world_y(where), player: e.player });
+				if (sounds) WinBoloSound.push_sound(sounds, { tick: e.tick, kind: "man_dying", player: null, x: world_x(where), y: world_y(where) });
 			}
 			pl.lgm.out = false;
 			push_chat("lost_man");
 			break;
+		}
 		case EV.KillPlayer:
 		case EV.PlayerDied:
 			if (!pl) break;
@@ -787,10 +796,10 @@ function* build_steps(log, scripts = null) {
 	let tick_events = [];
 	let current_tick = -1;
 	let snaps = log.snapshots;
-	/* the labels (name, country, quit) of every slot as of each snapshot,
-	 * carried through the snapshots that lack them; a seek back to a
-	 * snapshot restores them, since a snapshot alone has no name for a
-	 * slot whose player has left */
+	/* the labels (name, country, bot, quit) of every slot as of each
+	 * snapshot, carried through the snapshots that lack them; a seek back
+	 * to a snapshot restores them, since a snapshot alone has no name for
+	 * a slot whose player has left, and never says who is a bot */
 	let snapshot_labels = [];
 	let state = initial_state();
 	let next_snap = 0;

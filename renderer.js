@@ -690,7 +690,7 @@ function update_players() {
 		let cls = pl.quit ? " gone" : "";
 		html += `<div class="player${cls}">` +
 			`<span class="chip" style="background:${player_color(p)}"></span>` +
-			`<span>${esc(pl.name || `player ${p}`)}</span> <span class="host">${esc(pl.location || "")}</span></div>`;
+			`<span>${esc(pl.name || `player ${p}`)}</span> <span class="host">${pl.bot ? "BOT" : esc(pl.location || "")}</span></div>`;
 	}
 	/* compare against our own last string, not innerHTML: the serializer
 	 * re-encodes entities so innerHTML never matches for some names */
@@ -717,7 +717,7 @@ function chat_line_parts(m) {
 	let sys = text => ({ tick: m.tick, sys: true, segments: [{ text }] });
 	switch (m.kind) {
 		case "server": return sys(`⚙ ${pretty(m.text)}`);
-		case "join": return sys(`⚑ ${pretty(m.text)}${m.country ? ` (${m.country})` : ""}`);
+		case "join": return sys(`⚑ ${pretty(m.text)}${m.bot ? " (BOT)" : m.country ? ` (${m.country})` : ""}`);
 		case "quit": return sys(`✝ ${who} left the game`);
 		case "rejoin": return sys(`↻ ${who} rejoined`);
 		case "rename": return sys(`⇄ ${pretty(m.from || "")} is now ${pretty(m.text)}`);
